@@ -4,20 +4,12 @@
   "include": ["/usr/local/mavergreen/shipyard/share/cmake/MavericksShipyard/mavericks-presets.json"],
   "configurePresets": [
     {
-      "name": "native",
-      "inherits": "mavericks-native",
-      "displayName": "native -- build the OpenSSH updater on OS X 10.9",
-      "cacheVariables": { "MAVERICKS_EXPECTED_MODE": "native" }
-    },
-    {
-      "name": "cross",
-      "inherits": "mavericks-cross",
-      "displayName": "cross -- build the OpenSSH updater for 10.9 on a modern host",
-      "cacheVariables": { "MAVERICKS_EXPECTED_MODE": "cross" }
+      "name": "x86_64",
+      "inherits": "mavericks-x86_64",
+      "displayName": "x86_64 -- build the OpenSSH updater for 10.9, on any host"
     }
   ],
   "buildPresets": [
-    { "name": "native", "configurePreset": "native" },
-    { "name": "cross",  "configurePreset": "cross" }
+    { "name": "x86_64", "configurePreset": "x86_64" }
   ]
 }

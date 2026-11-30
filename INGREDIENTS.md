@@ -75,6 +75,10 @@ NOT taken: we already fetch over https from ftp.openbsd.org with `curl -fSL`, ve
 PGP signer identity and LibreSSL against its published SHA256, and `-mavericks.N` is our
 packaging axis.
 
+## Versioning
+
+- port
+
 ## Conformance deviations
 
 _None currently._

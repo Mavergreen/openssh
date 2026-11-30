@@ -15,12 +15,11 @@ OUT="${OUT:-$REPO_ROOT/dist}"; mkdir -p "$OUT"
 
 [ -d "$STAGE$PREFIX/bin" ] || { echo "FATAL: no staged payload at $STAGE$PREFIX (run build/build-openssh.sh first)" >&2; exit 1; }
 
-# platform: matches shipyard's mavericks-cross hidden preset's binaryDir formula
-#           ($penv{TMPDIR}/mm-build/${sourceDirName}-cross, mavericks-presets.json) -- CMakePresets.json's
-#           "cross" preset inherits it and no longer pins its own binaryDir, so this default must agree
-#           with what `shipyard-cmake --preset cross` actually configures, not with a path in the tree.
-UPD_APP="${UPD_APP:-${TMPDIR:-/tmp}/mm-build/$(basename "$REPO_ROOT")-cross/openssh-updater.app}"
-[ -d "$UPD_APP" ] || { echo "FATAL: updater not built at $UPD_APP (shipyard-cmake --preset cross && shipyard-cmake --build \$UPDATER_BUILD_DIR --target openssh-updater)" >&2; exit 1; }
+# platform: matches shipyard's mavericks-x86_64 hidden preset's binaryDir
+#           ($env{MAVERICKS_BUILD_ROOT}/${sourceDirName}-x86_64, mavericks-presets.json), which
+#           shipyard-cmake defaults to $TMPDIR/mm-build.
+UPD_APP="${UPD_APP:-${MAVERICKS_BUILD_ROOT:-${TMPDIR:-/tmp}/mm-build}/$(basename "$REPO_ROOT")-x86_64/openssh-updater.app}"
+[ -d "$UPD_APP" ] || { echo "FATAL: updater not built at $UPD_APP (shipyard-cmake --preset x86_64 && shipyard-cmake --build \$UPDATER_BUILD_DIR --target openssh-updater)" >&2; exit 1; }
 # The updater must NOT link the product it updates.
 otool -L "$UPD_APP/Contents/MacOS/openssh-updater" | grep -q '/usr/local/mavergreen/openssh' && { echo "FATAL: updater links the product" >&2; exit 1; } || true
 
