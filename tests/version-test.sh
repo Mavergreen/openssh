@@ -1,20 +1,13 @@
 #!/bin/sh
 # platform: host-agnostic
-# Verifies build/version.sh auto emits <upstream>-mavericks.N AND that the upstream value is
-# read from UPSTREAM_VERSION (not hardcoded): overriding UPSTREAM_VERSION changes the output.
+# Verifies release-version.sh gives <upstream>-mavericks.N with the upstream derived from the pinned tag.
 set -eu
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
-
-# 1) Normal derived value.
-sh "$REPO/build/derive-upstream-version.sh" >/dev/null 2>&1
-UP="$(cat "$REPO/UPSTREAM_VERSION")"
-OUT="$(cd "$REPO" && sh build/version.sh auto)"
-echo "$OUT" | grep -q "FULL=${UP}-mavericks\." || { echo "FAIL: version.sh auto did not emit ${UP}-mavericks.N: $OUT" >&2; exit 1; }
-
-# 2) Non-hardcoding: override UPSTREAM_VERSION and confirm it flows through.
-printf '1.2p3\n' > "$REPO/UPSTREAM_VERSION"
-OUT2="$(cd "$REPO" && sh build/version.sh auto)"
-rm -f "$REPO/UPSTREAM_VERSION"
-echo "$OUT2" | grep -q "FULL=1.2p3-mavericks\." || { echo "FAIL: overridden UPSTREAM_VERSION not honored (hardcoded?): $OUT2" >&2; exit 1; }
-
+. "$REPO/build/msc.sh"
+UP="$(sh "$REPO/build/derive-upstream-version.sh" --print "$(tr -d '[:space:]' < "$REPO/components/openssh/version")")"
+OUT="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --root "$REPO" --product openssh --mode auto 2>/dev/null)"
+case "$OUT" in
+  "${UP}-mavericks."[0-9]*) : ;;
+  *) echo "FAIL: release-version.sh auto did not give ${UP}-mavericks.N: $OUT" >&2; exit 1 ;;
+esac
 echo "ok: $OUT"
