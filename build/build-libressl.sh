@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- reads sysctl hw.ncpu, and clang22's pkg needs a Mac to expand
+# platform: host-agnostic
 # Build LibreSSL portable as a STATIC library against the pinned 10.9 SDK, into a build-local
 # prefix, for OpenSSH to link. Fetches upstream's own published SHA256 for the pinned version and
 # verifies against it. Sourced with --source-only to expose functions to tests. POSIX /bin/sh.
@@ -61,7 +61,7 @@ build_libressl() {
     LDFLAGS="-isysroot $SDK" \
     ./configure --host=x86_64-apple-darwin \
       --prefix="$WORK/libressl-install" --enable-static --disable-shared --disable-asm
-    make -j"$(sysctl -n hw.ncpu)"
+    make -j"$(getconf _NPROCESSORS_ONLN)"
     make install ) >&2
   echo "$WORK/libressl-install"
 }

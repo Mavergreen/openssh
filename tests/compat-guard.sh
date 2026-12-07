@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- drives assert_binary_compatible.sh, which reads Mach-O via otool/lipo
+# platform: host-agnostic
 # Standing equivalence gate: every shipped OpenSSH binary must be 10.9-safe (x86_64, minos
 # 10.9, no post-10.9 undefined imports/selectors). Delegates to the INSTALLED
 # mavericks-shipyard assert_binary_compatible.sh (which takes the binaries positionally and
@@ -45,5 +45,7 @@ for b in "$STAGE$PREFIX"/bin/* "$STAGE$PREFIX"/sbin/* "$STAGE$PREFIX"/libexec/*;
 done
 [ "$#" -gt 0 ] || { echo "no Mach-O binaries under $STAGE$PREFIX -- skipping"; exit 77; }
 
-sh "$SHIPYARD/assert_binary_compatible.sh" "$@"
+CL="$(sh "$REPO_ROOT/build/fetch-clang22.sh")"
+OTOOL="${OTOOL:-$CL/bin/llvm-otool}" LIPO="${LIPO:-$CL/bin/llvm-lipo}" NM="${NM:-$CL/bin/llvm-nm}" \
+  STRINGS="${STRINGS:-$CL/bin/llvm-strings}" sh "$SHIPYARD/assert_binary_compatible.sh" "$@"
 echo "ok: all shipped binaries are 10.9-safe"

@@ -1,9 +1,9 @@
 #!/bin/sh
-# platform: macOS-only -- pkgbuild builds the component, and otool checks the updater's linkage
+# platform: host-agnostic
 # Assemble the PRODUCT pkg from the staged /usr/local/mavergreen/openssh tree: shared
 # stage_product.sh stages the Sparkle updater .app + LaunchAgent, writes the manifest (with this
-# product's --replaces entries and the postinstall hook), and renders the pkgbuild scripts; then
-# pkgbuild builds the component and shared set_install_floor.sh -> productbuild stamps the 10.9.5
+# product's --replaces entries and the postinstall hook), and renders the install scripts; then
+# build_component_pkg.sh builds the component and set_install_floor.sh stamps the 10.9.5
 # install floor, and build-info.sh records what was built. POSIX /bin/sh.
 set -eu
 SELF="$(cd "$(dirname "$0")" && pwd)"
@@ -21,7 +21,7 @@ OUT="${OUT:-$REPO_ROOT/dist}"; mkdir -p "$OUT"
 UPD_APP="${UPD_APP:-${MAVERICKS_BUILD_ROOT:-${TMPDIR:-/tmp}/mm-build}/$(basename "$REPO_ROOT")-x86_64/openssh-updater.app}"
 [ -d "$UPD_APP" ] || { echo "FATAL: updater not built at $UPD_APP (shipyard-cmake --preset x86_64 && shipyard-cmake --build \$UPDATER_BUILD_DIR --target openssh-updater)" >&2; exit 1; }
 # The updater must NOT link the product it updates.
-otool -L "$UPD_APP/Contents/MacOS/openssh-updater" | grep -q '/usr/local/mavergreen/openssh' && { echo "FATAL: updater links the product" >&2; exit 1; } || true
+"$(sh "$SELF/fetch-clang22.sh")/bin/llvm-otool" -L "$UPD_APP/Contents/MacOS/openssh-updater" | grep -q '/usr/local/mavergreen/openssh' && { echo "FATAL: updater links the product" >&2; exit 1; } || true
 
 export COPYFILE_DISABLE=1                              # no ._AppleDouble sidecars in the payload
 find "$STAGE" -name '._*' -delete 2>/dev/null || true # strip AppleDouble cruft before packaging
@@ -36,10 +36,10 @@ sh "$SHIPYARD_SCRIPTS/stage_product.sh" --stage "$STAGE" --product openssh --nam
   --postinstall-hook "$REPO_ROOT/scripts/postinstall-hook.sh" --scripts-out "$SCR" "$@"
 
 COMP="$OUT/openssh-component.pkg"
-pkgbuild --root "$STAGE" --identifier dev.mavergreen.openssh --version "$FULL" \
-         --scripts "$SCR" --install-location / "$COMP"
+sh "$SHIPYARD_SCRIPTS/build_component_pkg.sh" --root "$STAGE" --identifier dev.mavergreen.openssh \
+  --version "$FULL" --scripts "$SCR" --install-location / --out "$COMP" >&2
 
-# Product archive with the hard 10.9.5 OS install floor (shared set_install_floor.sh -> productbuild).
+# Product archive with the hard 10.9.5 OS install floor (shared set_install_floor.sh).
 PKG="$OUT/OpenSSH-${FULL}.pkg"
 sh "$SHIPYARD_SCRIPTS/set_install_floor.sh" \
   --identifier dev.mavergreen.openssh \

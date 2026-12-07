@@ -1,5 +1,5 @@
 #!/bin/sh
-# platform: macOS-only -- package-system-replace.sh runs pkgbuild and productbuild
+# platform: host-agnostic
 #   usage: sh build/package-replace-pkg.sh   (after build/package-pkg.sh; reads VERSION)
 #          The optional System Replace pkg: installing it points the system's OpenSSH paths at
 #          this product's tree, on 10.9 only (mavergreen system-replace).

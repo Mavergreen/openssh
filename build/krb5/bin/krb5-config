@@ -1,0 +1,28 @@
+#!/bin/sh
+# platform: host-agnostic
+#   usage: krb5-config [--cflags|--libs|--version|--vendor|--prefix|--exec-prefix] [gssapi|krb5]
+#          Answers OpenSSH's configure as Mac OS X 10.9's own /usr/bin/krb5-config does (Apple's
+#          MITKerberosShim, recorded on 10.9.5): no extra cflags, and -lkrb5, which the -isysroot'd
+#          link resolves to the pinned SDK's Kerberos. build-openssh.sh passes this directory as
+#          --with-kerberos5, so no build host's own Kerberos is ever read.
+set -eu
+# With no arguments, configure greps the usage for "gssapi" to decide whether to build GSSAPI in.
+if [ $# -eq 0 ]; then
+  echo "usage: $0 [options] [libraries]"
+  echo "options: [--prefix[=dir]] [--exec-prefix[=dir]] [--libs] [--cflags]"
+  echo "libraries: krb5 gssapi"
+  exit 1
+fi
+out=""
+for a in "$@"; do
+  case "$a" in
+    --cflags) ;;
+    --libs) out="${out:+$out }-dynamic -Wl,-search_paths_first -lkrb5" ;;
+    --version) out="${out:+$out }Kerberos 5 release 1.7-prerelease" ;;
+    --vendor) out="${out:+$out }Apple MITKerberosShim" ;;
+    --prefix|--exec-prefix) out="${out:+$out }/usr" ;;
+    gssapi|krb5) ;;
+    *) echo "krb5-config: unsupported argument: $a" >&2; exit 1 ;;
+  esac
+done
+[ -z "$out" ] || printf '%s\n' "$out"

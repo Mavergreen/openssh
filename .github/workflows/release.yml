@@ -1,6 +1,6 @@
 name: release
 
-# Builds the single x86_64 Mavericks OpenSSH product on a modern Apple-Silicon runner (cross-built,
+# Builds the single x86_64 Mavericks OpenSSH product on a Linux runner (cross-built with clang22,
 # targets 10.9). Two entry points:
 #   - push to main   : build; if the current upstream (UPSTREAM_VERSION) has no release yet,
 #                       auto-cut <upstream>-mavericks.1
@@ -15,7 +15,7 @@ name: release
 
 on:
   push:
-    branches: [main]          # push to main: build; if upstream has no release yet, cut it
+    branches: ['**']          # every push builds; only a push to main can cut a release
   pull_request:
     branches: [main]          # PR build is the status check Renovate automerge waits on
   workflow_dispatch:
@@ -68,11 +68,11 @@ jobs:
           full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product openssh --mode "$mode")"
           minted=no; git rev-parse -q --verify "refs/tags/$full" >/dev/null && minted=yes
           rel=no
-          # spec: SKILL.md "Release workflow" -- only a push to main or an explicit dispatch publishes
+          # spec: SKILL.md "Release workflow" -- only a push to main or an explicit dispatch on main publishes
           case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
             push:refs/heads/main)
               if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
-            workflow_dispatch:*)
+            workflow_dispatch:refs/heads/main)
               if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
           esac
           sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product openssh --version "$full" --sha "$GITHUB_SHA" \
@@ -82,7 +82,7 @@ jobs:
 
   build:
     needs: version-check
-    runs-on: macos-26   # Apple Silicon (arm64), cross-builds for 10.9; use macos-15 if 26 is unavailable
+    runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
@@ -96,17 +96,17 @@ jobs:
         # Renovate's github-actions manager tracks it.
         uses: Mavergreen/shipyard/.github/actions/install@v1
 
+      - name: Stamp packages with the commit's time
+        run: echo "SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)" >> "$GITHUB_ENV"
+
       - name: Record the pre-build tree
         run: sh "$SHIPYARD_SCRIPTS/assert-tree-clean.sh" --record
 
       - name: Locate the out-of-tree build the preset will use
-        run: echo "UPDATER_BUILD_DIR=${TMPDIR:-/tmp}/mm-build/$(basename "$PWD")-x86_64" >> "$GITHUB_ENV"
+        run: echo "UPDATER_BUILD_DIR=${MAVERICKS_BUILD_ROOT:-${TMPDIR:-/tmp}/mm-build}/$(basename "$PWD")-x86_64" >> "$GITHUB_ENV"
 
       - name: Stage release artifacts out of tree
         run: echo "DIST=$RUNNER_TEMP/dist" >> "$GITHUB_ENV"
-
-      - name: Install gnupg (OpenSSH upstream PGP verification)
-        run: brew install gnupg
 
       - name: Pin the version version-check resolved
         run: printf '%s\n' "${{ needs.version-check.outputs.version }}" > VERSION
@@ -130,7 +130,7 @@ jobs:
         run: OUT="$DIST" sh build/package-replace-pkg.sh
 
       - name: Run repo tests
-        run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh"
+        run: sh "$SHIPYARD_SCRIPTS/run-repo-tests.sh" --strict-host
 
       # Generate the single notes file ONCE, before it has two consumers: the appcast's <description>
       # (next step) and the release body, which travels IN the artifact because publish-release.yml
