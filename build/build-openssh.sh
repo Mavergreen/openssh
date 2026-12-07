@@ -37,19 +37,9 @@ APPLE_DEFS="-D__APPLE_KEYCHAIN__ -D__APPLE_MEMBERSHIP__ -D__APPLE_LAUNCHD__ -D__
 # Configure cannot run an x86_64 test program on most build hosts, so where it would ask the running
 # system it guesses, and where it looks at a file it reads the BUILD host's. Both are answered here as
 # 10.9 answers them (a native configure on 10.9.5): malloc(0) and realloc(0) return non-NULL (calloc
-# follows malloc), and no wtmp, no libfido2. pin_config_h fixes the rest in config.h after configure.
-pin_config_h() {
-  # $1 = config.h; then MACRO=VALUE or MACRO=undef pairs. Fails unless configure wrote each MACRO.
-  _h="$1"; shift
-  for _p in "$@"; do
-    _m="${_p%%=*}"; _v="${_p#*=}"
-    grep -Eq "^(#define $_m( |\$)|/\* #undef $_m \*/\$)" "$_h" \
-      || { echo "FATAL: config.h has no $_m to pin" >&2; return 1; }
-    if [ "$_v" = undef ]; then _r="/* #undef $_m */"; else _r="#define $_m $_v"; fi
-    sed -e "s|^#define $_m .*\$|$_r|" -e "s|^#define $_m\$|$_r|" -e "s|^/\* #undef $_m \*/\$|$_r|" "$_h" > "$_h.new"
-    mv "$_h.new" "$_h"
-  done
-}
+# follows malloc), and no wtmp, no libfido2. shipyard's pin_config_h.sh fixes the rest in config.h
+# after configure, failing if configure stops writing a pinned macro.
+[ -f "$SHIPYARD/pin_config_h.sh" ] || { echo "FATAL: shipyard at $SHIPYARD has no pin_config_h.sh (v1.0.1026 or later)" >&2; exit 1; }
 ( cd "$SRC"
   ac_cv_func_malloc_0_nonnull=yes ac_cv_func_realloc_0_nonnull=yes \
   CC="$CC" AR="$AR" RANLIB="$RANLIB" \
@@ -65,7 +55,7 @@ pin_config_h() {
     --with-privsep-path=/var/empty --with-privsep-user=_sshd \
     --disable-strip
   # /dev/ptmx exists and d_name needs no extra byte on 10.9; /proc does not.
-  pin_config_h config.h HAVE_DEV_PTMX=1 BROKEN_ONE_BYTE_DIRENT_D_NAME=undef HAVE_PROC_PID=undef
+  sh "$SHIPYARD/pin_config_h.sh" config.h HAVE_DEV_PTMX=1 BROKEN_ONE_BYTE_DIRENT_D_NAME=undef HAVE_PROC_PID=undef
   # keychain.m has no rule of its own: it takes make's built-in one. Apple's make compiles a .m as a
   # .c ($(COMPILE.c): $CC and $CFLAGS); GNU make's runs $(OBJC), cc by default. Naming Apple's rule
   # builds it the same on every host.
