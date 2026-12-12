@@ -42,7 +42,7 @@ permissions:
 # releases -- so cancelling the run would cancel the publish job with it.
 concurrency:
   group: >-
-    release-${{ github.event_name == 'pull_request'
+    release-${{ (github.event_name == 'pull_request' || github.event_name == 'push' && github.ref == 'refs/heads/main')
                 && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
