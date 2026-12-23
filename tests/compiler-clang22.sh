@@ -18,7 +18,8 @@ for f in build/build-openssh.sh build/build-libressl.sh; do
     grep -Eq "(^|[^A-Z_])$v=\"\\\$CLANG22/bin/" "$R/$f" || bad "$f does not set $v from clang22"
   done
 done
-grep -q 'components/clang22/version' "$R/.github/workflows/repackage-on-ingredient-bump.yml" \
-  || bad "a clang22 bump does not cut a repackage (it carries Recaulk's fixes into the binaries)"
+awk '/^## Declared state/ { on = 1; next } on && /^## / { exit } on && $0 == "- clang22: components/clang22/version" { f = 1 }
+  END { exit !f }' "$R/INGREDIENTS.md" \
+  || bad "INGREDIENTS.md's declared state does not list components/clang22/version, so a clang22 bump publishes nothing (it carries Recaulk's fixes into the binaries)"
 [ "$fail" = 0 ] && echo 'PASS: OpenSSH and LibreSSL build with the pinned clang22'
 exit "$fail"
