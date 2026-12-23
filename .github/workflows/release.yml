@@ -2,8 +2,9 @@ name: release
 
 # Builds the single x86_64 Mavericks OpenSSH product on a Linux runner (cross-built with clang22,
 # targets 10.9). Two entry points:
-#   - push to main   : build; if the current upstream (UPSTREAM_VERSION) has no release yet,
-#                       auto-cut <upstream>-mavericks.1
+#   - push to main   : build; shipyard's release-decision.sh publishes when the declared state (INGREDIENTS.md)
+#                       has no release yet: a new upstream cuts <upstream>-mavericks.1, and a moved ingredient
+#                       or own code (patches/, scripts/) cuts <upstream>-mavericks.(N+1)
 #   - workflow_dispatch with local_release=true : cut a local <upstream>-mavericks.(N+1) repackage
 # Two pkgs ship: the PRODUCT pkg (/usr/local/mavergreen/openssh + Sparkle updater .app, 10.9.5 floor)
 # and the system-REPLACEMENT pkg (helper-driven symlink activation). The PRODUCT pkg is EdDSA-signed
@@ -22,6 +23,10 @@ on:
     inputs:
       local_release:
         description: "Cut a local -mavericks.(N+1) release for the current upstream version"
+        type: boolean
+        default: false
+      reconcile:
+        description: "Set by the nightly reconcile backstop; decided like a push (release-decision.sh)"
         type: boolean
         default: false
 
@@ -62,21 +67,30 @@ jobs:
         env:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
           LOCAL_RELEASE: ${{ inputs.local_release }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          mode="$(sh "$SHIPYARD_SCRIPTS/release-mode.sh")"
-          full="$(sh "$SHIPYARD_SCRIPTS/release-version.sh" --product openssh --mode "$mode")"
-          minted=no; git rev-parse -q --verify "refs/tags/$full" >/dev/null && minted=yes
-          rel=no
-          # spec: SKILL.md "Release workflow" -- only a push to main or an explicit dispatch on main publishes
-          case "$GITHUB_EVENT_NAME:$GITHUB_REF" in
-            push:refs/heads/main)
-              if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
-            workflow_dispatch:refs/heads/main)
-              if [ "$mode" = local ] || [ "$minted" = no ]; then rel=yes; fi ;;
-          esac
-          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product openssh --version "$full" --sha "$GITHUB_SHA" \
-            --mode "$mode" --publishing "$rel"
+          # spec: mavergreen-conventions SKILL.md "A release is a declared state, not an event" -- release-decision.sh makes the
+          #       family's one publish decision: only main publishes; a person's local_release=true dispatch cuts N+1
+          #       ungated; a push, and the reconcile backstop's dispatch, publish when release-needed.sh --own-code
+          #       says the declared state has no release
+          sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product openssh --repo "$GITHUB_REPOSITORY" > "$RUNNER_TEMP/decision"
+          echo "::notice title=release decision::$(tr '\n' ' ' < "$RUNNER_TEMP/decision")"
+          get() { sed -n "s/^$1=//p" "$RUNNER_TEMP/decision"; }
+          full="$(get version)"; rel="$(get publish)"; mode="$(get mode)"
+          [ -n "$full" ] || { echo "::error::release-decision.sh derived no version"; exit 1; }
+          # spec: mavergreen-conventions SKILL.md "Every published version adds a release-notes/next/changes/<slug>" --
+          #       a pull request is held to what main's push would decide for its merge commit (release-decision.sh
+          #       --as-main): notes are required when merging it publishes; elsewhere the flag is empty, so unset
+          v="$full"; m="$mode"; if_merged=""
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            sh "$SHIPYARD_SCRIPTS/release-decision.sh" --product openssh --repo "$GITHUB_REPOSITORY" --as-main > "$RUNNER_TEMP/as-main"
+            echo "::notice title=as-main decision::$(tr '\n' ' ' < "$RUNNER_TEMP/as-main")"
+            am() { sed -n "s/^as_main_$1=//p" "$RUNNER_TEMP/as-main"; }
+            v="$(am version)"; m="$(am mode)"; if_merged="$(am publish)"
+          fi
+          sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product openssh --version "$v" --sha "$GITHUB_SHA" --mode "$m" \
+            --publishing "$rel" --if-merged-publishes "$if_merged"
           { echo "full=$full"; echo "release=$rel"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
           echo "version=$full publish=$rel mode=$mode"
 
@@ -143,6 +157,8 @@ jobs:
           sh "$SHIPYARD_SCRIPTS/release-notes.sh" \
             --tag "${{ needs.version-check.outputs.version }}" --version "${{ needs.version-check.outputs.version }}" \
             --product OpenSSH --min-os 10.9.5 --out "$DIST/RELEASE_NOTES.md"
+          digest="$(sh "$SHIPYARD_SCRIPTS/release-state.sh")"
+          sh "$SHIPYARD_SCRIPTS/release-state-record.sh" --notes-file "$DIST/RELEASE_NOTES.md" --digest "$digest"
 
       # Sign the PRODUCT pkg + render the single openssh.xml feed -- only when this run publishes. Fork PRs
       # resolve release=no, so they never reach this step and never touch secrets. The enclosure points
