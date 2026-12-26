@@ -16,7 +16,10 @@ name: release
 
 on:
   push:
-    branches: ['**']          # every push builds; only a push to main can cut a release
+    # spec: shipyard default.json (Renovate opens a pull request for every branch, 2026-12-26) -- that run
+    #       carries the required checks, so a renovate/** push run only doubled the jobs; our own branches
+    #       keep their push runs, to prove work with no PR
+    branches: ['**', '!renovate/**']          # every push builds; only a push to main can cut a release
   pull_request:
     branches: [main]          # PR build is the status check Renovate automerge waits on
   workflow_dispatch:
