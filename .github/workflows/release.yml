@@ -91,6 +91,13 @@ jobs:
           fi
           sh "$SHIPYARD_SCRIPTS/check-release-version.sh" --product openssh --version "$v" --sha "$GITHUB_SHA" --mode "$m" \
             --publishing "$rel" --if-merged-publishes "$if_merged"
+          # spec: shipyard SKILL.md "A green PR means merging it publishes" -- so a pull request builds and writes the notes
+          #       of the version its merge publishes, not the one its own ref derives (shipyard QUEUE 418); a pull
+          #       request itself never publishes, whatever release-decision.sh answers for it. Push and dispatch keep theirs
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            rel=no
+            if [ "$if_merged" = yes ]; then full=$v; mode=$m; fi
+          fi
           { echo "full=$full"; echo "release=$rel"; echo "mode=$mode"; } >> "$GITHUB_OUTPUT"
           echo "version=$full publish=$rel mode=$mode"
 
