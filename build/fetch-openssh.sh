@@ -31,9 +31,13 @@ fetch_openssh() {
   [ -f "$WORK/$tb.asc" ] || shipyard_curl "$mirror/$tb.asc" "$WORK/$tb.asc"
   verify_openssh_signature "$WORK/$tb" "$WORK/$tb.asc"
   shasum -a 256 "$WORK/$tb" >> "${SHA256SUMS:-$WORK/SHA256SUMS}"
-  rm -rf "$WORK/openssh-${OPENSSH_VERSION}"
-  tar -C "$WORK" -xzf "$WORK/$tb"
-  echo "$WORK/openssh-${OPENSSH_VERSION}"
+  # platform: the signed 10.7p2 release has an openssh-10.7p1 top directory.
+  src="$WORK/openssh-${OPENSSH_VERSION}"
+  rm -rf "$src"
+  mkdir "$src"
+  tar -C "$src" --strip-components=1 -xzf "$WORK/$tb"
+  [ -f "$src/version.h" ] || { echo "FATAL: no version.h in $tb" >&2; return 1; }
+  echo "$src"
 }
 
 : "${FETCH_KEY:=$(cd "$(dirname "$0")/.." && pwd)/scripts/openssh-signing-key.asc}"

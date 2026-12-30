@@ -26,3 +26,19 @@ teardown() { rm -rf "$TMP"; }
   run verify_openssh_signature "$TMP/openssh-9.9p2.tar.gz" "$TMP/missing.asc"
   [ "$status" -ne 0 ]
 }
+
+@test "the signed p2 source can have a p1 directory without overwriting it" {
+  WORK=$TMP
+  OPENSSH_VERSION=9.9p2
+  mkdir "$WORK/openssh-9.9p1"
+  echo p2 > "$WORK/openssh-9.9p1/version.h"
+  tar -czf "$WORK/openssh-9.9p2.tar.gz" -C "$WORK" openssh-9.9p1
+  echo keep > "$WORK/openssh-9.9p1/version.h"
+  touch "$WORK/openssh-9.9p2.tar.gz.asc"
+  verify_openssh_signature() { return 0; }
+  run fetch_openssh
+  [ "$status" = 0 ]
+  [ "$output" = "$WORK/openssh-9.9p2" ]
+  grep -qx p2 "$output/version.h"
+  grep -qx keep "$WORK/openssh-9.9p1/version.h"
+}
